@@ -91,11 +91,11 @@ def run(
 
             SimpleNet.set_model_dir(os.path.join(models_dir, f"{i}"), dataset_name)
             if not test:
-                i_auroc, p_auroc, pro_auroc = SimpleNet.fit(
+                i_auroc, p_auroc, ap_auroc, pro_auroc = SimpleNet.fit(
                     dataloaders["training"], dataloaders["testing"]
                 )
             else:
-                i_auroc, p_auroc, pro_auroc = SimpleNet.test(
+                i_auroc, p_auroc, ap_auroc, pro_auroc = SimpleNet.test(
                     dataloaders["training"],
                     dataloaders["testing"],
                     save_segmentation_images,
@@ -104,9 +104,10 @@ def run(
             result_collect.append(
                 {
                     "dataset_name": dataset_name,
-                    "instance_auroc": i_auroc, # auroc,
-                    "full_pixel_auroc": p_auroc, # full_pixel_auroc,
-                    "anomaly_pixel_auroc": pro_auroc,
+                    "instance_auroc": i_auroc,
+                    "full_pixel_auroc": p_auroc,
+                    "anomaly_pixel_auroc": ap_auroc,
+                    "pro": pro_auroc,
                 }
             )
 

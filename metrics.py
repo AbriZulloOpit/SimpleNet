@@ -84,6 +84,48 @@ def compute_pixelwise_retrieval_metrics(anomaly_segmentations, ground_truth_mask
     }
 
 
+def compute_anomaly_pixelwise_retrieval_metrics(
+    anomaly_segmentations, ground_truth_masks, anomaly_labels
+):
+    """Compute pixel AUROC using anomalous pixels and normal pixels from anomalous images."""
+    segmentations = np.asarray(anomaly_segmentations)
+    masks = np.asarray(ground_truth_masks)
+    labels = np.asarray(anomaly_labels).reshape(-1)
+
+    if segmentations.ndim == 4:
+        segmentations = segmentations.squeeze(1)
+    if masks.ndim == 4:
+        masks = masks.squeeze(1)
+
+    if segmentations.shape != masks.shape:
+        raise ValueError(
+            f"Anomaly maps and masks must have the same shape: "
+            f"{segmentations.shape} != {masks.shape}"
+        )
+    if len(labels) != len(segmentations):
+        raise ValueError(
+            f"Anomaly labels and images must have the same length: "
+            f"{len(labels)} != {len(segmentations)}"
+        )
+
+    anomaly_indices = np.flatnonzero(labels == 1)
+    if len(anomaly_indices) == 0:
+        return -1.0
+
+    positive_scores = segmentations[anomaly_indices][masks[anomaly_indices] > 0]
+    negative_scores = segmentations[anomaly_indices][masks[anomaly_indices] == 0]
+
+    if len(positive_scores) == 0 or len(negative_scores) == 0:
+        return -1.0
+
+    pixel_scores = np.concatenate([positive_scores, negative_scores])
+    pixel_labels = np.concatenate([
+        np.ones(len(positive_scores), dtype=int),
+        np.zeros(len(negative_scores), dtype=int),
+    ])
+    return float(metrics.roc_auc_score(pixel_labels, pixel_scores))
+
+
 from skimage import measure
 import pandas as pd
 

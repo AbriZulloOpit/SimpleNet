@@ -327,19 +327,22 @@ class SimpleNet(torch.nn.Module):
             ) / denominator[:, None, None]
 
 
-            # Compute PRO score & PW Auroc for all images
+            # Compute full pixel AUROC, anomaly-only pixel AUROC, and PRO.
             pixel_scores = metrics.compute_pixelwise_retrieval_metrics(
                 norm_segmentations, masks_gt)
-                # segmentations, masks_gt
             full_pixel_auroc = pixel_scores["auroc"]
+            anomaly_pixel_auroc = metrics.compute_anomaly_pixelwise_retrieval_metrics(
+                norm_segmentations, masks_gt, labels_gt
+            )
 
-            pro = metrics.compute_pro(np.squeeze(np.array(masks_gt)), 
+            pro = metrics.compute_pro(np.squeeze(np.array(masks_gt)),
                                             norm_segmentations)
         else:
-            full_pixel_auroc = -1 
+            full_pixel_auroc = -1
+            anomaly_pixel_auroc = -1
             pro = -1
 
-        return auroc, full_pixel_auroc, pro
+        return auroc, full_pixel_auroc, anomaly_pixel_auroc, pro
         
     
     def fit(self, training_data, test_data):
@@ -362,9 +365,9 @@ class SimpleNet(torch.nn.Module):
             scores, segmentations, labels_gt, masks_gt = self._predict_dataloader(
                 test_data, ""
             )
-            auroc, full_pixel_auroc, anomaly_pixel_auroc = self._evaluate(test_data, scores, segmentations, labels_gt, masks_gt)
-            
-            return auroc, full_pixel_auroc, anomaly_pixel_auroc
+            auroc, full_pixel_auroc, anomaly_pixel_auroc, pro = self._evaluate(test_data, scores, segmentations, labels_gt, masks_gt)
+
+            return auroc, full_pixel_auroc, anomaly_pixel_auroc, pro
         
         def update_state_dict(d):
             
@@ -385,31 +388,34 @@ class SimpleNet(torch.nn.Module):
             scores, segmentations, labels_gt, masks_gt = self._predict_dataloader(
                 test_data, ""
             )
-            auroc, full_pixel_auroc, pro = self._evaluate(
+            auroc, full_pixel_auroc, anomaly_pixel_auroc, pro = self._evaluate(
                 test_data, scores, segmentations, labels_gt, masks_gt
             )
             self.logger.logger.add_scalar("i-auroc", auroc, i_mepoch)
             self.logger.logger.add_scalar("p-auroc", full_pixel_auroc, i_mepoch)
+            self.logger.logger.add_scalar("ap-auroc", anomaly_pixel_auroc, i_mepoch)
             self.logger.logger.add_scalar("pro", pro, i_mepoch)
 
             if best_record is None:
-                best_record = [auroc, full_pixel_auroc, pro]
+                best_record = [auroc, full_pixel_auroc, anomaly_pixel_auroc, pro]
                 update_state_dict(state_dict)
                 # state_dict = OrderedDict({k:v.detach().cpu() for k, v in self.state_dict().items()})
             else:
                 if auroc > best_record[0]:
-                    best_record = [auroc, full_pixel_auroc, pro]
+                    best_record = [auroc, full_pixel_auroc, anomaly_pixel_auroc, pro]
                     update_state_dict(state_dict)
                     # state_dict = OrderedDict({k:v.detach().cpu() for k, v in self.state_dict().items()})
                 elif auroc == best_record[0] and full_pixel_auroc > best_record[1]:
                     best_record[1] = full_pixel_auroc
-                    best_record[2] = pro 
+                    best_record[2] = anomaly_pixel_auroc
+                    best_record[3] = pro
                     update_state_dict(state_dict)
                     # state_dict = OrderedDict({k:v.detach().cpu() for k, v in self.state_dict().items()})
 
             print(f"----- {i_mepoch} I-AUROC:{round(auroc, 4)}(MAX:{round(best_record[0], 4)})"
-                  f"  P-AUROC{round(full_pixel_auroc, 4)}(MAX:{round(best_record[1], 4)}) -----"
-                  f"  PRO-AUROC{round(pro, 4)}(MAX:{round(best_record[2], 4)}) -----")
+                  f"  P-AUROC:{round(full_pixel_auroc, 4)}(MAX:{round(best_record[1], 4)})"
+                  f"  AP-AUROC:{round(anomaly_pixel_auroc, 4)}(MAX:{round(best_record[2], 4)})"
+                  f"  PRO:{round(pro, 4)}(MAX:{round(best_record[3], 4)}) -----")
         
         torch.save(state_dict, ckpt_path)
         
