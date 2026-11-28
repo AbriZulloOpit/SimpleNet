@@ -1,16 +1,16 @@
 version: 1
-name: xray-garments-resized-512-v1
+name: resized-512-v1
 description: Resized and padded X-ray garments dataset trained at 512 pixels.
 
 dataset:
-  path: ../xray-garments-resized
-  variant: xray-garments
+  path: ../xray-garments-full-dataset
+  variant: resized
   loader: mvtec
 
 run:
   project: XRayGarments_Results
   group: simplenet_xray_garments
-  name: xray-resized-512-seed0-v1
+  name: resized-512-seed0-v1
   seed: 0
   gpu: 0
   results_path: results
