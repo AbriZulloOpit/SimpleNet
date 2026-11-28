@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+exec "${PYTHON:-python3}" scripts/experiment_launcher.py \
+	test \
+	experiments/xray-garments/resized-512-v1.yaml \
+	"$@"

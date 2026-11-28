@@ -34,6 +34,10 @@ SimpleNet is a simple defect detection and localization network that built with 
 
 Edit `run.sh` to edit dataset class and dataset path.
 
+For versioned X-ray garment experiments, use the YAML configurations and
+shared launcher described in [experiments/README.md](experiments/README.md).
+The existing resized 288 and 512 shell entry points delegate to this workflow.
+
 #### MvTecAD
 
 Download the dataset from [here](https://www.mvtec.com/company/research/datasets/mvtec-ad/).
