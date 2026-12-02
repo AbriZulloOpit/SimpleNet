@@ -84,6 +84,34 @@ def compute_pixelwise_retrieval_metrics(anomaly_segmentations, ground_truth_mask
     }
 
 
+def compute_pixelwise_auroc(anomaly_segmentations, ground_truth_masks):
+    """Exact pixel-wise AUROC with memory proportional to a single score copy.
+
+    Equivalent to ``roc_auc_score`` on the flattened inputs, but it only sorts
+    the negative pixel scores instead of ranking every pixel (several copies of
+    all pixels), which exhausts RAM on large test sets at high resolution.
+    """
+    flat_segmentations = np.asarray(anomaly_segmentations).reshape(-1)
+    positive_pixels = np.asarray(ground_truth_masks).reshape(-1) > 0
+    if flat_segmentations.shape != positive_pixels.shape:
+        raise ValueError(
+            "Anomaly maps and masks must contain the same number of pixels: "
+            f"{flat_segmentations.size} != {positive_pixels.size}"
+        )
+
+    positive_scores = flat_segmentations[positive_pixels]
+    negative_scores = flat_segmentations[~positive_pixels]
+    if len(positive_scores) == 0 or len(negative_scores) == 0:
+        raise ValueError("Only one class present in the pixel ground truth masks")
+
+    negative_scores.sort()
+    below = np.searchsorted(negative_scores, positive_scores, side="left")
+    not_above = np.searchsorted(negative_scores, positive_scores, side="right")
+    # Ties between a positive and a negative score count as half a win.
+    wins = below.sum(dtype=np.float64) + not_above.sum(dtype=np.float64)
+    return float(wins / (2.0 * len(positive_scores) * len(negative_scores)))
+
+
 def compute_anomaly_pixelwise_retrieval_metrics(
     anomaly_segmentations, ground_truth_masks, anomaly_labels
 ):

@@ -318,24 +318,25 @@ class SimpleNet(torch.nn.Module):
         )["auroc"]
 
         if len(masks_gt) > 0:
-            segmentations = np.array(segmentations)
-            min_scores = segmentations.reshape(len(segmentations), -1).min(axis=-1)
-            max_scores = segmentations.reshape(len(segmentations), -1).max(axis=-1)
+            segmentations = np.asarray(segmentations)
+            flat_segmentations = segmentations.reshape(len(segmentations), -1)
+            min_scores = flat_segmentations.min(axis=-1)
+            max_scores = flat_segmentations.max(axis=-1)
             denominator = np.maximum(max_scores - min_scores, 1e-2)
-            norm_segmentations = (
-                segmentations - min_scores[:, None, None]
-            ) / denominator[:, None, None]
+            norm_segmentations = np.empty_like(segmentations)
+            for i, segmentation in enumerate(segmentations):
+                np.subtract(segmentation, min_scores[i], out=norm_segmentations[i])
+                norm_segmentations[i] /= denominator[i]
 
 
             # Compute full pixel AUROC, anomaly-only pixel AUROC, and PRO.
-            pixel_scores = metrics.compute_pixelwise_retrieval_metrics(
+            full_pixel_auroc = metrics.compute_pixelwise_auroc(
                 norm_segmentations, masks_gt)
-            full_pixel_auroc = pixel_scores["auroc"]
             anomaly_pixel_auroc = metrics.compute_anomaly_pixelwise_retrieval_metrics(
                 norm_segmentations, masks_gt, labels_gt
             )
 
-            pro = metrics.compute_pro(np.squeeze(np.array(masks_gt)),
+            pro = metrics.compute_pro(np.squeeze(masks_gt),
                                             norm_segmentations)
         else:
             full_pixel_auroc = -1
@@ -518,12 +519,17 @@ class SimpleNet(torch.nn.Module):
         return self._predict(data)
 
     def _predict_dataloader(self, dataloader, prefix) -> tuple:
-        """This function provides anomaly scores/maps for full dataloaders."""
+        """This function provides anomaly scores/maps for full dataloaders.
+
+        Anomaly maps are stored in one preallocated float32 array and masks
+        as uint8, which keeps memory bounded for large test sets.
+        """
         _ = self.forward_modules.eval()
 
 
         scores = []
-        masks = []
+        masks = None
+        n_masks = 0
         labels_gt = []
         masks_gt = []
 
@@ -533,12 +539,21 @@ class SimpleNet(torch.nn.Module):
                     raise TypeError("SimpleNet dataloaders must yield dictionaries")
                 labels_gt.extend(data["is_anomaly"].numpy().tolist())
                 if data.get("mask", None) is not None:
-                    masks_gt.extend(data["mask"].numpy().tolist())
-                _scores, _masks, _ = self._predict(data["image"])
+                    masks_gt.append((data["mask"].numpy() > 0).astype(np.uint8))
+                _scores, _masks = self._predict(data["image"])
                 for score, mask in zip(_scores, _masks):
+                    if masks is None:
+                        masks = np.empty(
+                            (len(dataloader.dataset), *mask.shape), dtype=mask.dtype
+                        )
+                    masks[n_masks] = mask
+                    n_masks += 1
                     scores.append(score)
-                    masks.append(mask)
 
+            masks = masks[:n_masks] if masks is not None else []
+            masks_gt = (
+                np.concatenate(masks_gt) if masks_gt else np.empty(0, dtype=np.uint8)
+            )
             return scores, masks, labels_gt, masks_gt
 
     def _predict(self, images) -> tuple:
@@ -574,10 +589,9 @@ class SimpleNet(torch.nn.Module):
             )
             scales = patch_shapes[0]
             patch_scores = patch_scores.reshape(batchsize, scales[0], scales[1])
-            features = features.reshape(batchsize, scales[0], scales[1], -1)
-            masks, features = self.anomaly_segmentor.convert_to_segmentation(patch_scores, features)
+            masks = self.anomaly_segmentor.convert_to_segmentation(patch_scores)
 
-        return list(image_scores), list(masks), list(features)
+        return list(image_scores), list(masks)
 
     @staticmethod
     def _params_file(filepath, prepend=""):

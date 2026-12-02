@@ -87,7 +87,7 @@ class RescaleSegmentor:
         )
         self.smoothing = 4
 
-    def convert_to_segmentation(self, patch_scores, features):
+    def convert_to_segmentation(self, patch_scores):
 
         with torch.no_grad():
             if isinstance(patch_scores, np.ndarray):
@@ -100,42 +100,9 @@ class RescaleSegmentor:
             _scores = _scores.squeeze(1)
             patch_scores = _scores.cpu().numpy()
 
-            if isinstance(features, np.ndarray):
-                features = torch.from_numpy(features)
-            features = features.to(self.device).permute(0, 3, 1, 2)
-            if self.target_size[0] * self.target_size[1] * features.shape[0] * features.shape[1] >= 2**31:
-                subbatch_size = max(
-                    1,
-                    int(
-                        (2**31 - 1)
-                        / (
-                            self.target_size[0]
-                            * self.target_size[1]
-                            * features.shape[1]
-                        )
-                    ),
-                )
-                interpolated_features = []
-                for start in range(0, features.shape[0], subbatch_size):
-                    subfeatures = features[start : start + subbatch_size]
-                    subfeatures = subfeatures.unsqueeze(0) if len(subfeatures.shape) == 3 else subfeatures
-                    subfeatures = F.interpolate(
-                        subfeatures, size=self.target_size, mode="bilinear", align_corners=False
-                    )
-                    interpolated_features.append(subfeatures)
-                features = torch.cat(interpolated_features, 0)
-            else:
-                features = F.interpolate(
-                    features, size=self.target_size, mode="bilinear", align_corners=False
-                )
-            features = features.cpu().numpy()
-
         return [
             ndimage.gaussian_filter(patch_score, sigma=self.smoothing)
             for patch_score in patch_scores
-        ], [ 
-            feature
-            for feature in features
         ]
 
 
