@@ -5,5 +5,5 @@ cd "$(dirname "$0")"
 
 exec "${PYTHON:-python3}" scripts/experiment_launcher.py \
 	train \
-	experiments/xray-garments/threshold-adaptive-512-v1.yaml \
+	experiments/xray-garments/thresholded-adaptive-512-v1.yaml \
 	"$@"
